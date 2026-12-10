@@ -1,12 +1,19 @@
-import redis
-import time
-import os
+import pika, os, time
 
-r = redis.Redis(host='redis', port=6379)
-worker_id = os.environ.get('HOSTNAME', 'unknown')
+host = os.getenv('BROKER_HOST', 'localhost')
+connection = pika.BlockingConnection(pika.ConnectionParameters(host=host))
+channel = connection.channel()
+channel.queue_declare(queue='task_queue', durable=True)
+channel.basic_qos(prefetch_count=1)
 
-while True:
-    task = r.blpop('task_queue', timeout=0)[1].decode('utf-8')
-    result = task[::-1]
-    print(f"[{worker_id}] Processed: {task} -> {result}")
+def callback(ch, method, properties, body):
+    task = body.decode('utf-8')
+    print(f"[{os.environ.get('HOSTNAME')}] Processing: {task}", flush=True)
     time.sleep(1)
+    result = task[::-1]
+    print(f"[{os.environ.get('HOSTNAME')}] Done: {task} -> {result}", flush=True)
+    ch.basic_ack(delivery_tag=method.delivery_tag)
+
+channel.basic_consume(queue='task_queue', on_message_callback=callback, auto_ack=False)
+print('Waiting for messages...', flush=True)
+channel.start_consuming()

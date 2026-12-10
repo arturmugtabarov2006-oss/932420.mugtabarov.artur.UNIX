@@ -1,6 +1,8 @@
 services:
-  redis:
-    image: redis:alpine
+  rabbitmq:
+    image: rabbitmq:3-alpine
+    ports:
+      - "5672:5672"
 
   manager:
     build: .
@@ -8,10 +10,16 @@ services:
     ports:
       - "5000:5000"
     depends_on:
-      - redis
+      - rabbitmq
+    environment:
+      - BROKER_HOST=rabbitmq
 
   worker:
     build: .
     command: python worker.py
     depends_on:
-      - redis
+      - rabbitmq
+    environment:
+      - BROKER_HOST=rabbitmq
+    deploy:
+      replicas: 3

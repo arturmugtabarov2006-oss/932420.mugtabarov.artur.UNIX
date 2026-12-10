@@ -1,13 +1,21 @@
+import pika, os
 from flask import Flask, request
-import redis
 
 app = Flask(__name__)
-r = redis.Redis(host='redis', port=6379)
+host = os.getenv('BROKER_HOST', 'localhost')
+connection = pika.BlockingConnection(pika.ConnectionParameters(host=host))
+channel = connection.channel()
+channel.queue_declare(queue='task_queue', durable=True)
 
 @app.route('/task', methods=['POST'])
 def add_task():
     task = request.data.decode('utf-8')
-    r.rpush('task_queue', task)
+    channel.basic_publish(
+        exchange='',
+        routing_key='task_queue',
+        body=task,
+        properties=pika.BasicProperties(delivery_mode=2)
+    )
     return "Task added\n", 200
 
 if __name__ == '__main__':
